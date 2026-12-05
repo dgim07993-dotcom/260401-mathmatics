@@ -14,6 +14,17 @@ st.session_state.setdefault("solved_problems", set())
 st.session_state.setdefault("partial_score_problems", set())
 st.session_state.setdefault("correct_streak", 0)
 
+ANSWER_FIELD_KEYS = (
+    "student_estimate",
+    "student_multiplier",
+    "student_dividend",
+    "student_divisor",
+    "student_quotient",
+)
+if st.session_state.pop("clear_student_answers", False):
+    for key in ANSWER_FIELD_KEYS:
+        st.session_state[key] = ""
+
 
 def parse_amount(value: str, label: str) -> Decimal:
     """Validate a non-negative decimal with up to three decimal places."""
@@ -135,6 +146,9 @@ try:
         raise ValueError("나누는 수는 0보다 커야 해요.")
 except ValueError as error:
     st.session_state.pop("division_attempt", None)
+    for key in ANSWER_FIELD_KEYS:
+        st.session_state[key] = ""
+    st.session_state.pop("answer_problem", None)
     st.error(str(error))
 else:
     multiplier, whole_dividend, whole_divisor, quotient = solve_division(
@@ -142,6 +156,11 @@ else:
     )
     current_problem = (situation, dividend, divisor)
     problem_id = (situation, str(dividend.normalize()), str(divisor.normalize()))
+    if st.session_state.get("answer_problem") != problem_id:
+        if st.session_state.get("answer_problem") is not None:
+            for key in ANSWER_FIELD_KEYS:
+                st.session_state[key] = ""
+        st.session_state["answer_problem"] = problem_id
     previous_attempt = st.session_state.get("division_attempt")
     if previous_attempt and previous_attempt["problem"] != current_problem:
         st.session_state.pop("division_attempt")
@@ -153,17 +172,21 @@ else:
     )
 
     with st.form("division_exercise"):
-        estimate_text = st.text_input("먼저 어림한 몫", placeholder="예: 9")
+        estimate_text = st.text_input(
+            "먼저 어림한 몫", placeholder="예: 9", key="student_estimate"
+        )
         student_multiplier_text = st.text_input(
-            "두 수에 각각 곱할 수", placeholder="예: 10"
+            "두 수에 각각 곱할 수", placeholder="예: 10", key="student_multiplier"
         )
         student_dividend_text = st.text_input(
-            "바뀐 나누어지는 수", placeholder="예: 36"
+            "바뀐 나누어지는 수", placeholder="예: 36", key="student_dividend"
         )
         student_divisor_text = st.text_input(
-            "바뀐 나누는 수", placeholder="예: 4"
+            "바뀐 나누는 수", placeholder="예: 4", key="student_divisor"
         )
-        student_quotient_text = st.text_input("계산한 몫", placeholder="예: 9")
+        student_quotient_text = st.text_input(
+            "계산한 몫", placeholder="예: 9", key="student_quotient"
+        )
         submitted = st.form_submit_button("내 풀이 확인하기")
 
     if submitted:
@@ -228,6 +251,8 @@ else:
                 "checks": checks,
                 "reward": reward_message,
             }
+            if all(checks.values()):
+                st.session_state["clear_student_answers"] = True
             st.rerun()
         except ValueError as error:
             st.error(str(error))
@@ -241,42 +266,45 @@ else:
         if all(checks.values()):
             st.success("잘 풀었어요! 두 수를 같은 수만큼 바꾸어 몫을 구했네요.")
         else:
-            st.info("입력한 풀이를 정답과 비교해 봐요. 틀린 단계는 다시 살펴보세요.")
+            if checks["몫"]:
+                st.info("몫은 맞았어요. 계산 과정을 다시 살펴보세요!")
+            st.warning("다시 생각해 보세요! 답을 고쳐서 다시 제출할 수 있어요.")
         st.write(f"🎮 {attempt['reward']}")
-        st.write(f"내가 어림한 몫: **{format_amount(answers['estimate'])}**")
         for label, is_correct in checks.items():
             status = "맞았어요" if is_correct else "다시 생각해 봐요"
             st.write(f"{'✅' if is_correct else '🔎'} {label}: {status}")
 
-        st.markdown("#### 풀이와 답")
-        st.write(
-            f"{format_amount(dividend)} ÷ {format_amount(divisor)}"
-            f" = ({format_amount(dividend)} × {multiplier})"
-            f" ÷ ({format_amount(divisor)} × {multiplier})"
-        )
-        st.write(f"= {whole_dividend} ÷ {whole_divisor} = {format_amount(quotient)}")
-        st.caption(
-            f"두 수에 모두 {multiplier}를 곱해도 몫은 같아요. "
-            f"정답은 {format_amount(quotient)} {group_name}입니다."
-        )
-
-        st.subheader("5. 그림으로 확인하기")
-        st.markdown(
-            f"**{format_amount(dividend)}{unit}** 안에 "
-            f"**{format_amount(divisor)}{unit}**가 몇 번 들어가는지 확인해요."
-        )
-        whole_groups = int(quotient)
-        visible_groups = min(whole_groups, 12)
-        if visible_groups:
-            st.markdown(
-                " ".join(["🟦"] * visible_groups)
-                + (f"  … (모두 {whole_groups}개)" if whole_groups > 12 else "")
+        if all(checks.values()):
+            st.write(f"내가 어림한 몫: **{format_amount(answers['estimate'])}**")
+            st.markdown("#### 풀이와 답")
+            st.write(
+                f"{format_amount(dividend)} ÷ {format_amount(divisor)}"
+                f" = ({format_amount(dividend)} × {multiplier})"
+                f" ÷ ({format_amount(divisor)} × {multiplier})"
             )
-        remainder = dividend - divisor * whole_groups
-        if remainder:
-            st.caption(f"다 채우고 남는 양: {format_amount(remainder)}{unit}")
-        else:
-            st.caption("남는 양 없이 딱 나누어져요.")
+            st.write(f"= {whole_dividend} ÷ {whole_divisor} = {format_amount(quotient)}")
+            st.caption(
+                f"두 수에 모두 {multiplier}를 곱해도 몫은 같아요. "
+                f"정답은 {format_amount(quotient)} {group_name}입니다."
+            )
+
+            st.subheader("5. 그림으로 확인하기")
+            st.markdown(
+                f"**{format_amount(dividend)}{unit}** 안에 "
+                f"**{format_amount(divisor)}{unit}**가 몇 번 들어가는지 확인해요."
+            )
+            whole_groups = int(quotient)
+            visible_groups = min(whole_groups, 12)
+            if visible_groups:
+                st.markdown(
+                    " ".join(["🟦"] * visible_groups)
+                    + (f"  … (모두 {whole_groups}개)" if whole_groups > 12 else "")
+                )
+            remainder = dividend - divisor * whole_groups
+            if remainder:
+                st.caption(f"다 채우고 남는 양: {format_amount(remainder)}{unit}")
+            else:
+                st.caption("남는 양 없이 딱 나누어져요.")
 
 st.divider()
 st.caption("오늘의 흐름: 문제 이해하기 → 직접 풀기 → 풀이 확인하기 → 그림으로 살펴보기")
