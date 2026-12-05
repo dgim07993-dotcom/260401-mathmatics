@@ -199,7 +199,7 @@ else:
                 if problem_id in solved_problems:
                     reward_message = "이 문제는 이미 완벽히 풀었어요. 다른 문제에 도전해 보세요!"
                 else:
-                    points = 7 if problem_id in partial_score_problems else 10
+                    points = 1 if problem_id in partial_score_problems else 2
                     st.session_state["game_score"] += points
                     st.session_state["solved_problems"] = solved_problems | {problem_id}
                     st.session_state["partial_score_problems"] = (
@@ -209,11 +209,11 @@ else:
                     reward_message = f"모든 과정을 맞혔어요! {points}점을 얻었습니다. 🎉"
             elif checks["몫"]:
                 if problem_id not in solved_problems and problem_id not in partial_score_problems:
-                    st.session_state["game_score"] += 3
+                    st.session_state["game_score"] += 1
                     st.session_state["partial_score_problems"] = (
                         partial_score_problems | {problem_id}
                     )
-                    reward_message = "몫을 맞혔어요! 부분 점수 3점을 얻었습니다. 풀이 과정도 확인해 보세요."
+                    reward_message = "몫을 맞혔어요! 부분 점수 1점을 얻었습니다. 풀이 과정도 확인해 보세요."
                 else:
                     reward_message = "몫은 맞았어요. 풀이 과정을 다시 살펴보세요!"
                 if problem_id not in solved_problems:
