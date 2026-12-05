@@ -75,6 +75,86 @@ def solve_division(dividend: Decimal, divisor: Decimal) -> tuple[int, int, int, 
     return multiplier, whole_dividend, whole_divisor, quotient
 
 
+def show_ribbon_visualization(
+    whole_groups: int, remainder: Decimal, divisor: Decimal
+) -> None:
+    """Draw equal ribbon pieces and any leftover piece."""
+    visible_groups = min(whole_groups, 12)
+    piece_width = 64
+    leftover_width = 0
+    if remainder:
+        fraction_left = float(remainder / divisor)
+        leftover_width = max(4, round(piece_width * fraction_left))
+    svg_width = max(1, visible_groups * piece_width + leftover_width)
+    pieces = []
+    for index in range(visible_groups):
+        x = index * piece_width
+        pieces.append(
+            f'<rect x="{x}" y="8" width="{piece_width}" height="38" '
+            f'fill="{ "#ff6b81" if index % 2 == 0 else "#ff8fa3" }" '
+            'stroke="#9f1239" stroke-width="2"/>'
+        )
+    if leftover_width:
+        x = visible_groups * piece_width
+        pieces.append(
+            f'<rect x="{x}" y="8" width="{leftover_width}" height="38" '
+            'fill="#ffe4e9" stroke="#9f1239" stroke-width="2" '
+            'stroke-dasharray="4 3"/>'
+        )
+    st.markdown(
+        f'<svg viewBox="0 0 {svg_width} 54" role="img" '
+        f'aria-label="리본을 같은 길이의 조각으로 나눈 그림" '
+        f'style="width:100%;max-width:760px;height:auto">{ "".join(pieces) }</svg>',
+        unsafe_allow_html=True,
+    )
+    if whole_groups > visible_groups:
+        st.caption(f"전체 조각은 {whole_groups}개예요. 그림에는 앞의 12개만 표시했어요.")
+    if remainder:
+        st.caption("분홍색 점선 조각은 한 조각보다 짧게 남은 리본이에요.")
+    else:
+        st.caption("리본을 같은 길이의 조각으로 잘랐어요.")
+
+
+def show_juice_visualization(whole_groups: int, remainder: Decimal, divisor: Decimal) -> None:
+    """Draw full glasses and a partly filled glass for any leftover juice."""
+    visible_groups = min(whole_groups, 10)
+    cup_count = visible_groups + (1 if remainder else 0)
+    cups = []
+    for index in range(cup_count):
+        fill_fraction = 1.0 if index < visible_groups else float(remainder / divisor)
+        fill_height = round(54 * fill_fraction)
+        fill_y = 12 + 54 - fill_height
+        clip_id = f"cup-shape-{index}"
+        cups.append(
+            f'<div style="text-align:center">'
+            f'<svg viewBox="0 0 64 82" role="img" '
+            f'aria-label="주스 컵 {index + 1}, {round(fill_fraction * 100)}퍼센트 참" '
+            f'style="width:52px;height:68px">'
+            f'<defs><clipPath id="{clip_id}">'
+            '<path d="M8 8h48l-7 58q-17 12-34 0z"/></clipPath></defs>'
+            f'<rect x="10" y="{fill_y}" width="44" height="{fill_height}" '
+            f'fill="#fbbf24" clip-path="url(#{clip_id})"/>'
+            '<path d="M8 8h48l-7 58q-17 12-34 0z" fill="none" '
+            'stroke="#2563eb" stroke-width="3"/>'
+            '<path d="M20 24h24M19 36h26M18 48h28" stroke="#93c5fd" '
+            'stroke-width="1.5" stroke-dasharray="3 3"/>'
+            '</svg>'
+            f'<div style="font-size:0.8rem">{index + 1}번째</div></div>'
+        )
+    if cups:
+        st.markdown(
+            '<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:end">'
+            f'{"".join(cups)}</div>',
+            unsafe_allow_html=True,
+        )
+    if whole_groups > visible_groups:
+        st.caption(f"전체 컵은 {whole_groups}개예요. 그림에는 앞의 10개만 표시했어요.")
+    if remainder:
+        st.caption("마지막 컵은 남은 주스만큼만 채워져 있어요.")
+    else:
+        st.caption("모든 컵에 같은 양의 주스가 담겨요.")
+
+
 st.title("🧮 소수 나눗셈 탐구 교실")
 st.caption("생활 속 상황을 살펴보고, 두 수를 함께 바꾸어 나눗셈의 원리를 찾아봐요.")
 
@@ -118,9 +198,22 @@ elif situation == "주스 나누기":
     dividend_label, divisor_label = "주스 전체 양", "한 컵에 담을 양"
     unit, group_name = "L", "컵"
 else:
-    st.info("나누어지는 수와 나누는 수를 정해 나만의 문제를 만들어 보세요.")
-    dividend_label, divisor_label = "나누어지는 수", "나누는 수"
-    unit, group_name = "", "묶음"
+    st.info("나누어지는 수와 나누는 수를 정하고, 상황에 맞는 그림으로 확인해 봐요.")
+    visualization = st.radio(
+        "어떤 그림으로 확인할까요?",
+        ["리본 자르기", "주스 나누기"],
+        horizontal=True,
+        key="custom_visualization",
+    )
+    if visualization == "리본 자르기":
+        dividend_label, divisor_label = "리본 전체 길이", "자를 길이"
+        unit, group_name = "m", "조각"
+    else:
+        dividend_label, divisor_label = "주스 전체 양", "한 컵에 담을 양"
+        unit, group_name = "L", "컵"
+
+if situation != "직접 문제 만들기":
+    visualization = situation
 
 st.subheader("2. 문제 입력하기")
 left, right = st.columns(2)
@@ -289,22 +382,20 @@ else:
             )
 
             st.subheader("5. 그림으로 확인하기")
-            st.markdown(
-                f"**{format_amount(dividend)}{unit}** 안에 "
-                f"**{format_amount(divisor)}{unit}**가 몇 번 들어가는지 확인해요."
-            )
             whole_groups = int(quotient)
-            visible_groups = min(whole_groups, 12)
-            if visible_groups:
-                st.markdown(
-                    " ".join(["🟦"] * visible_groups)
-                    + (f"  … (모두 {whole_groups}개)" if whole_groups > 12 else "")
-                )
             remainder = dividend - divisor * whole_groups
-            if remainder:
-                st.caption(f"다 채우고 남는 양: {format_amount(remainder)}{unit}")
+            if visualization == "리본 자르기":
+                st.markdown(
+                    f"**{format_amount(dividend)}m** 리본을 "
+                    f"**{format_amount(divisor)}m**씩 잘라 봐요."
+                )
+                show_ribbon_visualization(whole_groups, remainder, divisor)
             else:
-                st.caption("남는 양 없이 딱 나누어져요.")
+                st.markdown(
+                    f"**{format_amount(dividend)}L**의 주스를 "
+                    f"**{format_amount(divisor)}L**씩 컵에 따라 봐요."
+                )
+                show_juice_visualization(whole_groups, remainder, divisor)
 
 st.divider()
 st.caption("오늘의 흐름: 문제 이해하기 → 직접 풀기 → 풀이 확인하기 → 그림으로 살펴보기")
