@@ -9,6 +9,11 @@ st.set_page_config(
     layout="centered",
 )
 
+st.session_state.setdefault("game_score", 0)
+st.session_state.setdefault("solved_problems", set())
+st.session_state.setdefault("partial_score_problems", set())
+st.session_state.setdefault("correct_streak", 0)
+
 
 def parse_amount(value: str, label: str) -> Decimal:
     """Validate a non-negative decimal with up to three decimal places."""
@@ -62,6 +67,30 @@ def solve_division(dividend: Decimal, divisor: Decimal) -> tuple[int, int, int, 
 st.title("🧮 소수 나눗셈 탐구 교실")
 st.caption("생활 속 상황을 살펴보고, 두 수를 함께 바꾸어 나눗셈의 원리를 찾아봐요.")
 
+score = st.session_state["game_score"]
+solved_count = len(st.session_state["solved_problems"])
+st.subheader("🏆 나의 탐험 현황")
+score_col, solved_col, streak_col = st.columns(3)
+score_col.metric("점수", f"{score}점")
+solved_col.metric("완벽히 푼 문제", f"{solved_count}개")
+streak_col.metric("연속 정답", f"{st.session_state['correct_streak']}회")
+
+if score >= 30:
+    badge = "🏅 소수 나눗셈 마스터"
+elif score >= 10:
+    badge = "🥈 소수 탐험가"
+else:
+    badge = "🌱 첫 탐험 중"
+st.write(f"현재 배지: **{badge}**")
+st.progress(min(score / 30, 1.0), text="소수 나눗셈 마스터까지 30점!")
+if st.button("점수 초기화하고 새 게임 시작", key="reset_game"):
+    st.session_state["game_score"] = 0
+    st.session_state["solved_problems"] = set()
+    st.session_state["partial_score_problems"] = set()
+    st.session_state["correct_streak"] = 0
+    st.session_state.pop("division_attempt", None)
+    st.rerun()
+
 st.subheader("1. 문제 이해하기")
 situation = st.radio(
     "어떤 상황으로 탐구할까요?",
@@ -112,6 +141,7 @@ else:
         dividend, divisor
     )
     current_problem = (situation, dividend, divisor)
+    problem_id = (situation, str(dividend.normalize()), str(divisor.normalize()))
     previous_attempt = st.session_state.get("division_attempt")
     if previous_attempt and previous_attempt["problem"] != current_problem:
         st.session_state.pop("division_attempt")
@@ -156,28 +186,63 @@ else:
             }
             if student_answers["multiplier"] <= 0:
                 raise ValueError("두 수에 곱할 수는 0보다 커야 해요.")
+            checks = {
+                "곱할 수": student_answers["multiplier"] == multiplier,
+                "바뀐 나누어지는 수": student_answers["dividend"] == whole_dividend,
+                "바뀐 나누는 수": student_answers["divisor"] == whole_divisor,
+                "몫": student_answers["quotient"] == quotient,
+            }
+            solved_problems = st.session_state["solved_problems"]
+            partial_score_problems = st.session_state["partial_score_problems"]
+            reward_message = ""
+            if all(checks.values()):
+                if problem_id in solved_problems:
+                    reward_message = "이 문제는 이미 완벽히 풀었어요. 다른 문제에 도전해 보세요!"
+                else:
+                    points = 7 if problem_id in partial_score_problems else 10
+                    st.session_state["game_score"] += points
+                    st.session_state["solved_problems"] = solved_problems | {problem_id}
+                    st.session_state["partial_score_problems"] = (
+                        partial_score_problems - {problem_id}
+                    )
+                    st.session_state["correct_streak"] += 1
+                    reward_message = f"모든 과정을 맞혔어요! {points}점을 얻었습니다. 🎉"
+            elif checks["몫"]:
+                if problem_id not in solved_problems and problem_id not in partial_score_problems:
+                    st.session_state["game_score"] += 3
+                    st.session_state["partial_score_problems"] = (
+                        partial_score_problems | {problem_id}
+                    )
+                    reward_message = "몫을 맞혔어요! 부분 점수 3점을 얻었습니다. 풀이 과정도 확인해 보세요."
+                else:
+                    reward_message = "몫은 맞았어요. 풀이 과정을 다시 살펴보세요!"
+                if problem_id not in solved_problems:
+                    st.session_state["correct_streak"] = 0
+            else:
+                reward_message = "아직 정답이 아니에요. 힌트를 보고 다시 도전해 보세요!"
+                if problem_id not in solved_problems:
+                    st.session_state["correct_streak"] = 0
             st.session_state["division_attempt"] = {
                 "problem": current_problem,
                 "answers": student_answers,
+                "checks": checks,
+                "reward": reward_message,
             }
+            st.rerun()
         except ValueError as error:
             st.error(str(error))
 
     attempt = st.session_state.get("division_attempt")
     if attempt and attempt["problem"] == current_problem:
         answers = attempt["answers"]
-        checks = {
-            "곱할 수": answers["multiplier"] == multiplier,
-            "바뀐 나누어지는 수": answers["dividend"] == whole_dividend,
-            "바뀐 나누는 수": answers["divisor"] == whole_divisor,
-            "몫": answers["quotient"] == quotient,
-        }
+        checks = attempt["checks"]
 
         st.subheader("4. 풀이 확인")
         if all(checks.values()):
             st.success("잘 풀었어요! 두 수를 같은 수만큼 바꾸어 몫을 구했네요.")
         else:
             st.info("입력한 풀이를 정답과 비교해 봐요. 틀린 단계는 다시 살펴보세요.")
+        st.write(f"🎮 {attempt['reward']}")
         st.write(f"내가 어림한 몫: **{format_amount(answers['estimate'])}**")
         for label, is_correct in checks.items():
             status = "맞았어요" if is_correct else "다시 생각해 봐요"
